@@ -90,7 +90,8 @@ class ConfigServiceTest extends TestCase {
 					'confirmationEmailRateLimit' => 5,
 					'isMailConfigured' => true,
 					'canCreateForms' => false,
-					'allowComments' => false,
+					'allowComments' => false,					'allowTrash' => true,
+					'trashRetentionDays' => 30,
 				]
 			]
 		];
@@ -152,7 +153,7 @@ class ConfigServiceTest extends TestCase {
 			->willReturn($expected['allowConfirmationEmail']);
 		$this->appConfig->expects($this->any())
 			->method('getAppValueInt')
-			->willReturn($expected['confirmationEmailRateLimit']);
+			->willReturnCallback(fn (string $configKey, int $defaultVal) => $configKey === 'confirmationEmailRateLimit' ? $expected['confirmationEmailRateLimit'] : $defaultVal);
 
 		$this->assertEquals($expected, $this->configService->getAppConfig());
 	}
@@ -171,7 +172,8 @@ class ConfigServiceTest extends TestCase {
 					'confirmationEmailRateLimit' => 3,
 					'isMailConfigured' => false,
 					'canCreateForms' => true,
-					'allowComments' => false,
+					'allowComments' => false,					'allowTrash' => true,
+					'trashRetentionDays' => 30,
 				]
 			]
 		];
@@ -201,9 +203,29 @@ class ConfigServiceTest extends TestCase {
 			->willReturn($expected['allowConfirmationEmail']);
 		$this->appConfig->expects($this->any())
 			->method('getAppValueInt')
-			->willReturn($expected['confirmationEmailRateLimit']);
+			->willReturnCallback(fn (string $configKey, int $defaultVal) => $configKey === 'confirmationEmailRateLimit' ? $expected['confirmationEmailRateLimit'] : $defaultVal);
 
 		$this->assertEquals($expected, $this->configService->getAppConfig());
+	}
+
+	public static function dataTrashRetentionDays(): array {
+		return [
+			'stored' => [14, 14],
+			'minimum' => [1, 1],
+			'maximum' => [3650, 3650],
+			'zero or not a number' => [0, 30],
+			'negative' => [-5, 30],
+			'above maximum' => [100000, 3650],
+		];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('dataTrashRetentionDays')]
+	public function testGetTrashRetentionDays(int $stored, int $expected): void {
+		$this->appConfig->method('getAppValueInt')
+			->with('trashRetentionDays', 30)
+			->willReturn($stored);
+
+		$this->assertSame($expected, $this->configService->getTrashRetentionDays());
 	}
 
 	public static function dataCanCreateForms() {

@@ -51,7 +51,7 @@ class SyncSubmissionsWithLinkedFileJob extends QueuedJob {
 		$this->watchForFatalError($formId);
 
 		try {
-			$form = $this->formMapper->findById($formId);
+			$form = $this->formMapper->findById($formId, true);
 
 			$ownerId = $form->getOwnerId();
 			$user = $this->userManager->get($ownerId);
