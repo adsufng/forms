@@ -167,6 +167,8 @@ export interface FormsForm {
 	maxSubmissions?: number | null
 	/** Unix time the form was moved to the trash, null if it is not in the trash */
 	deletedAt?: number | null
+	/** Colour of the form as `#rrggbb`: the dominant colour of its header image, or else derived from its title */
+	color?: string | null
 	shares: FormsShare[]
 	submissionCount?: number
 	submissionMessage?: string | null

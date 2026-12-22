@@ -20,7 +20,23 @@
 		@click="mobileCloseNavigation"
 		@update:menuOpen="onMenuOpen">
 		<template #icon>
-			<NcLoadingIcon v-if="loading" :size="16" />
+			<FormPreview v-if="grid" :form="form">
+				<span
+					v-if="loading || isExpired || form.favorite"
+					class="app-navigation-form__badge">
+					<NcLoadingIcon v-if="loading" :size="20" />
+					<NcIconSvgWrapper
+						v-else-if="isExpired"
+						:svg="IconCheck"
+						:size="20" />
+					<NcIconSvgWrapper
+						v-else
+						class="app-navigation-form__favorite"
+						:svg="IconStarFilled"
+						:size="20" />
+				</span>
+			</FormPreview>
+			<NcLoadingIcon v-else-if="loading" :size="16" />
 			<NcIconSvgWrapper v-else-if="isExpired" :svg="IconCheck" :size="16" />
 			<NcIconSvgWrapper
 				v-else-if="form.favorite"
@@ -42,6 +58,14 @@
 		</template>
 		<template v-if="hasSubtitle" #subname>
 			{{ formSubtitle }}
+		</template>
+		<template v-else-if="grid && details" #subname>
+			<span class="hidden-visually">{{ detailsLabel }}</span>
+			<span aria-hidden="true">{{ details }}</span>
+		</template>
+		<template v-if="details && !grid" #details>
+			<span class="hidden-visually">{{ detailsLabel }}</span>
+			<span aria-hidden="true">{{ details }}</span>
 		</template>
 		<template v-if="!loading && showLabels" #actions>
 			<NcActionButton @click="showLabels = false">
@@ -187,6 +211,7 @@ import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcListItem from '@nextcloud/vue/components/NcListItem'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
+import FormPreview from './FormPreview.vue'
 import FormsIcon from '../../img/forms-dark.svg?raw'
 import IconArchive from '../../img/symbols/archive.svg?raw'
 import IconArrowBack from '../../img/symbols/arrow_back.svg?raw'
@@ -217,6 +242,7 @@ export default defineComponent({
 	name: 'AppNavigationForm',
 
 	components: {
+		FormPreview,
 		NcActionButton,
 		NcActionCheckbox,
 		NcActionInput,
@@ -237,6 +263,24 @@ export default defineComponent({
 			type: Boolean,
 			default: false,
 			required: false,
+		},
+
+		/** Text shown beside the title, like a date column */
+		details: {
+			type: String,
+			default: '',
+		},
+
+		/** What screen readers announce instead of {@link details}, naming its column */
+		detailsLabel: {
+			type: String,
+			default: '',
+		},
+
+		/** Show the form as a card with a preview, see {@link FormPreview} */
+		grid: {
+			type: Boolean,
+			default: false,
 		},
 
 		readOnly: {
@@ -617,3 +661,34 @@ export default defineComponent({
 	},
 })
 </script>
+
+<style scoped lang="scss">
+.app-navigation-form__badge {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--default-clickable-area);
+	height: var(--default-clickable-area);
+	color: var(--color-main-text);
+
+	:deep(.icon-vue) {
+		min-width: 0;
+		min-height: 0;
+	}
+
+	:deep(svg path) {
+		stroke: var(--color-main-background);
+		stroke-width: 4px;
+		stroke-linejoin: round;
+		paint-order: stroke;
+		vector-effect: non-scaling-stroke;
+	}
+}
+
+.app-navigation-form__favorite {
+	color: var(--color-favorite);
+}
+</style>
