@@ -165,6 +165,8 @@ export interface FormsForm {
 	lockedBy?: string | null
 	lockedUntil?: number | null
 	maxSubmissions?: number | null
+	/** Unix time the form was moved to the trash, null if it is not in the trash */
+	deletedAt?: number | null
 	shares: FormsShare[]
 	submissionCount?: number
 	submissionMessage?: string | null

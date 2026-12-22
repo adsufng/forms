@@ -62,7 +62,7 @@
 				type="number"
 				:min="1"
 				:max="100"
-				class="forms-settings__rate-limit"
+				class="forms-settings__number-input"
 				@change="onConfirmationEmailRateLimitChange" />
 		</NcSettingsSection>
 		<NcSettingsSection :name="t('forms', 'Form sharing')">
@@ -109,6 +109,30 @@
 				{{ t('forms', 'Allow comments') }}
 			</NcCheckboxRadioSwitch>
 		</NcSettingsSection>
+		<NcSettingsSection :name="t('forms', 'Trash')">
+			<NcCheckboxRadioSwitch
+				v-model="appConfig.allowTrash"
+				:loading="loading.allowTrash"
+				type="switch"
+				@update:modelValue="onAllowTrashChange">
+				{{ t('forms', 'Move deleted forms to the trash') }}
+			</NcCheckboxRadioSwitch>
+			<NcInputField
+				v-if="appConfig.allowTrash"
+				v-model="trashRetentionDaysInput"
+				:label="t('forms', 'Days in the trash')"
+				:helperText="
+					t(
+						'forms',
+						'Forms in the trash are deleted permanently after this number of days.',
+					)
+				"
+				type="number"
+				:min="1"
+				:max="3650"
+				class="forms-settings__number-input"
+				@change="onTrashRetentionDaysChange" />
+		</NcSettingsSection>
 	</div>
 </template>
 
@@ -139,6 +163,8 @@ interface AppConfig {
 	allowShowToAll: boolean
 	isMailConfigured: boolean
 	confirmationEmailRateLimit?: number
+	allowTrash: boolean
+	trashRetentionDays?: number
 }
 
 interface GroupOption {
@@ -168,6 +194,12 @@ export default defineComponent({
 			String(
 				(loadState(formsAppName, 'appConfig') as AppConfig)
 					.confirmationEmailRateLimit ?? 3,
+			),
+		)
+		const trashRetentionDaysInput = ref(
+			String(
+				(loadState(formsAppName, 'appConfig') as AppConfig)
+					.trashRetentionDays ?? 30,
 			),
 		)
 		const loading = ref<Record<string, boolean>>({})
@@ -285,10 +317,28 @@ export default defineComponent({
 			loading.value.allowComments = false
 		}
 
+		const onAllowTrashChange = async (newVal: boolean): Promise<void> => {
+			loading.value.allowTrash = true
+			await saveAppConfig('allowTrash', newVal)
+			loading.value.allowTrash = false
+		}
+
+		const onTrashRetentionDaysChange = async (): Promise<void> => {
+			const value = Math.max(
+				1,
+				Math.min(3650, parseInt(trashRetentionDaysInput.value, 10) || 30),
+			)
+			trashRetentionDaysInput.value = String(value)
+			await saveAppConfig('trashRetentionDays', value)
+		}
+
 		return {
 			appConfig,
 			availableGroups,
 			confirmationEmailRateLimitInput,
+			trashRetentionDaysInput,
+			onAllowTrashChange,
+			onTrashRetentionDaysChange,
 			loading,
 			onRestrictCreationChange,
 			onCreationAllowedGroupsChange,
@@ -315,7 +365,7 @@ export default defineComponent({
 		width: 100%;
 	}
 
-	&__rate-limit {
+	&__number-input {
 		margin-top: calc(var(--default-grid-baseline) * 3);
 	}
 }

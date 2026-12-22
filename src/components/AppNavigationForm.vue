@@ -157,7 +157,11 @@
 				<template #icon>
 					<NcIconSvgWrapper :svg="IconDelete" />
 				</template>
-				{{ t('forms', 'Delete form') }}
+				{{
+					trashEnabled
+						? t('forms', 'Move to trash')
+						: t('forms', 'Delete form')
+				}}
 			</NcActionButton>
 		</template>
 	</NcListItem>
@@ -168,7 +172,7 @@ import type { PropType } from 'vue'
 import type { FormsForm } from '../types/Entities.d.ts'
 
 import { getCurrentUser } from '@nextcloud/auth'
-import axios from '@nextcloud/axios'
+import axios, { isAxiosError } from '@nextcloud/axios'
 import { showConfirmation, showError } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
 import moment from '@nextcloud/moment'
@@ -202,6 +206,7 @@ import {
 	nameMaxLength,
 	useLabels,
 } from '../composables/useLabels.ts'
+import { trashEnabled } from '../composables/useTrash.ts'
 import { FormState } from '../models/Constants.ts'
 import { PERMISSION_TYPES } from '../models/Permissions.ts'
 import logger from '../utils/Logger.ts'
@@ -391,16 +396,26 @@ export default defineComponent({
 			emit('clone', props.form.id)
 		}
 
-		const onDeleteForm = async (): Promise<void> => {
+		/**
+		 * Delete the form, or move it to the trash while the trash is on
+		 *
+		 * @return false if the trash has been turned off since the page was loaded, so nothing was deleted
+		 */
+		const onDeleteForm = async (): Promise<boolean> => {
 			loading.value = true
 			try {
 				await axios.delete(
 					generateOcsUrl('apps/forms/api/v3/forms/{id}', {
 						id: props.form.id,
 					}),
+					{ params: { trash: trashEnabled.value } },
 				)
 				emit('delete', props.form.id)
 			} catch (error) {
+				if (isAxiosError(error) && error.response?.status === 412) {
+					trashEnabled.value = false
+					return false
+				}
 				const response = (error as { response?: unknown }).response
 				logger.error(`Error while deleting ${formTitle.value}`, {
 					error: response,
@@ -413,9 +428,14 @@ export default defineComponent({
 			} finally {
 				loading.value = false
 			}
+			return true
 		}
 
 		const onConfirmDelete = async (): Promise<void> => {
+			if (trashEnabled.value && (await onDeleteForm())) {
+				return
+			}
+
 			const shouldDelete = await showConfirmation({
 				name: t('forms', 'Delete form'),
 				text: t('forms', 'Are you sure you want to delete {title}?', {
@@ -589,6 +609,7 @@ export default defineComponent({
 			onShareForm,
 			onCloneForm,
 			onConfirmDelete,
+			trashEnabled,
 			onToggleArchive,
 			onToggleFavorite,
 			onDeleteForm,
