@@ -121,6 +121,16 @@ class SyncSubmissionsWithLinkedFileJobTest extends TestCase {
 		(new \ReflectionProperty(SyncSubmissionsWithLinkedFileJob::class, 'runningFormId'))->setValue(null, $formId);
 	}
 
+	public function testRunSkipsFileUnlinkedByOwnershipChange(): void {
+		$form = $this->getForm(1);
+		$form->assignOwner('new-owner', 'team');
+		$this->formMapper->method('findById')->with(1)->willReturn($form);
+		$this->rootFolder->expects($this->never())->method('getUserFolder');
+		$this->jobList->expects($this->never())->method('scheduleAfter');
+
+		$this->job->run(['form_id' => 1]);
+	}
+
 	public function testRunSuccessfulSync(): void {
 		$formId = 1;
 		$argument = ['form_id' => $formId, 'attempt' => 1];

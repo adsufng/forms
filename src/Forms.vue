@@ -1110,7 +1110,7 @@ export default defineComponent({
 		const onOwnershipTransferredEvent = (event: unknown): void => {
 			const id = Number(event)
 			if (Number.isFinite(id)) {
-				void onDeleteForm(id)
+				void onDeleteForm(id).then(loadForms)
 			}
 		}
 

@@ -198,6 +198,8 @@ namespace OCA\Forms;
  *   title: string,
  *   description: string,
  *   ownerId: string,
+ *   teamId?: string,
+ *   teamName?: string,
  *   created: int,
  *   access: FormsAccess,
  *   expires: int,

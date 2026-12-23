@@ -154,6 +154,17 @@ class SharedFormsTest extends IntegrationBase {
 		parent::setUp();
 	}
 
+	public function testTeamFormIsExcludedFromPersonalDeletionAndExport(): void {
+		$mapper = \OCP\Server::get(FormMapper::class);
+		$form = $mapper->findById($this->testForms[0]['id']);
+		$form->setTeamId('team');
+		$mapper->update($form);
+
+		$personal = $mapper->findAllByOwnerId($form->getOwnerId());
+		$this->assertNotContains($form->getId(), array_column($personal, 'id'));
+		$this->assertSame([$form->getId()], array_column($mapper->findByTeamId('team'), 'id'));
+	}
+
 	public function testFindSharesByForms(): void {
 		$formIds = array_map(fn (int $index) => $this->testForms[$index]['id'], [0, 2, 3, 4]);
 		$shareMapper = \OCP\Server::get(ShareMapper::class);

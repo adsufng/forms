@@ -10,11 +10,14 @@ declare(strict_types=1);
 namespace OCA\Forms\AppInfo;
 
 use OCA\Analytics\Datasource\DatasourceEvent;
+use OCA\Circles\Events\ChangingCircleOwnerEvent;
+use OCA\Circles\Events\CircleDestroyedEvent;
 use OCA\Forms\Capabilities;
 use OCA\Forms\FormsMigrator;
 use OCA\Forms\Listener\AnalyticsDatasourceListener;
 use OCA\Forms\Listener\CommentsEntityListener;
 use OCA\Forms\Listener\GroupDeletedListener;
+use OCA\Forms\Listener\TeamOwnershipListener;
 use OCA\Forms\Listener\UserDeletedListener;
 use OCA\Forms\Middleware\ThrottleFormAccessMiddleware;
 use OCA\Forms\Search\SearchProvider;
@@ -51,6 +54,8 @@ class Application extends App implements IBootstrap {
 		$context->registerCapability(Capabilities::class);
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
 		$context->registerEventListener(GroupDeletedEvent::class, GroupDeletedListener::class);
+		$context->registerEventListener(ChangingCircleOwnerEvent::class, TeamOwnershipListener::class);
+		$context->registerEventListener(CircleDestroyedEvent::class, TeamOwnershipListener::class);
 		$context->registerEventListener(DatasourceEvent::class, AnalyticsDatasourceListener::class);
 		$context->registerEventListener(CommentsEntityEvent::class, CommentsEntityListener::class);
 		$context->registerEventListener(RegisterShareReviewSourceEvent::class, ShareReviewListener::class);

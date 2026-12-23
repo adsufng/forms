@@ -145,6 +145,8 @@ export interface FormsForm {
 	favorite?: boolean
 	labels?: number[]
 	ownerId: string
+	teamId?: string
+	teamName?: string
 	created: number
 	access: FormsAccess | Record<string, unknown>
 	expires: number

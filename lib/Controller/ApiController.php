@@ -148,7 +148,7 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/v3/forms')]
 	public function getForms(string $type = 'owned'): DataResponse {
 		if ($type === 'owned') {
-			$forms = $this->formMapper->findAllByOwnerId($this->currentUser->getUID());
+			$forms = $this->formsService->getOwnedForms($this->currentUser);
 		} elseif ($type === 'shared') {
 			$forms = $this->formsService->getSharedForms($this->currentUser);
 		} else {
@@ -319,7 +319,7 @@ class ApiController extends OCSController {
 	 * @throws OCSBadRequestException Could not find new form owner
 	 * @throws OCSForbiddenException This form is archived and can not be modified
 	 * @throws OCSForbiddenException Empty keyValuePairs provided
-	 * @throws OCSForbiddenException Not allowed to update the given keys. OwnerId only allowed if no other key provided.
+	 * @throws OCSForbiddenException Not allowed to update the given keys. OwnerId and teamId must each be sent alone.
 	 * @throws OCSForbiddenException User is not allowed to modify the form
 	 * @throws OCSNotFoundException Form not found
 	 *
@@ -2550,7 +2550,7 @@ class ApiController extends OCSController {
 	 */
 	private function checkForbiddenKeys(array $keyValuePairs): void {
 		$forbiddenKeys = [
-			'id', 'hash', 'ownerId', 'created', 'lastUpdated', 'lockedBy', 'lockedUntil', 'accessEnum'
+			'id', 'hash', 'ownerId', 'teamId', 'created', 'lastUpdated', 'lockedBy', 'lockedUntil', 'accessEnum'
 		];
 		foreach ($forbiddenKeys as $key) {
 			if (array_key_exists($key, $keyValuePairs)) {
@@ -2661,7 +2661,7 @@ class ApiController extends OCSController {
 		$isArchived = $this->formsService->isFormArchived($form);
 
 		if (!array_key_exists('state', $keyValuePairs)) {
-			if ($isArchived && array_diff(array_keys($keyValuePairs), ['ownerId', 'lockedUntil', 'path', 'fileId', 'fileFormat']) !== []) {
+			if ($isArchived && array_diff(array_keys($keyValuePairs), ['ownerId', 'teamId', 'lockedUntil', 'path', 'fileId', 'fileFormat']) !== []) {
 				$this->logger->debug('This form is archived and can not be modified');
 				throw new OCSForbiddenException('This form is archived and can not be modified');
 			}
@@ -2705,7 +2705,7 @@ class ApiController extends OCSController {
 	}
 
 	private function isOwnerTransferRequest(array $keyValuePairs): bool {
-		return count($keyValuePairs) === 1 && array_key_exists('ownerId', $keyValuePairs);
+		return count($keyValuePairs) === 1 && in_array(array_key_first($keyValuePairs), ['ownerId', 'teamId'], true);
 	}
 
 	/**
@@ -2756,6 +2756,15 @@ class ApiController extends OCSController {
 			$this->logger->debug('Only the form owner can transfer ownership');
 			throw new OCSForbiddenException('Only the form owner can transfer ownership');
 		}
+		if (array_key_exists('teamId', $keyValuePairs)) {
+			$teamId = $keyValuePairs['teamId'];
+			if (!is_string($teamId) || trim($teamId) === '') {
+				throw new OCSBadRequestException('Invalid team ID');
+			}
+			$this->formsService->transferToTeam($form, $teamId);
+			return new DataResponse($teamId);
+		}
+
 		$this->logger->debug('Updating owner: formId: {formId}, userId: {uid}', [
 			'formId' => $formId,
 			'uid' => $keyValuePairs['ownerId']

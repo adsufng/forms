@@ -279,7 +279,12 @@ class FormsService {
 		$result['questions'] = $this->canSeeQuestions($form, $permissions)
 			? $this->withMediaShownToUser($this->getQuestions($form->getId()), in_array(Constants::PERMISSION_EDIT, $permissions, true))
 			: [];
-		$result['shares'] = $withShares && in_array(Constants::PERMISSION_EDIT, $permissions, true) ? $this->getShares($form->getId(), $shares) : [];
+		$showShares = $withShares && in_array(Constants::PERMISSION_EDIT, $permissions, true);
+		$result['shares'] = $showShares ? $this->getShares($form->getId(), $shares) : [];
+		if ($showShares && $form->getTeamId() !== null) {
+			$result['teamId'] = $form->getTeamId();
+			$result['teamName'] = $this->circlesService->getVisibleCircle($form->getTeamId())?->getDisplayName() ?? $form->getTeamId();
+		}
 
 		// Append permissions for current user.
 		$result['permissions'] = $permissions;
@@ -592,6 +597,9 @@ class FormsService {
 		}
 
 		$permissions = [];
+		if ($form->getTeamId() !== null && $this->circlesService->checkUserInCircle($form->getTeamId(), $this->currentUser->getUID())) {
+			$permissions = [Constants::PERMISSION_EDIT, Constants::PERMISSION_SUBMIT];
+		}
 		$shares = $this->getSharesWithUser($form->getId(), $this->currentUser->getUID(), $shares);
 		foreach ($shares as $share) {
 			$permissions = array_merge($permissions, $share->getPermissions());
@@ -760,6 +768,13 @@ class FormsService {
 		}
 
 		$unknown = false;
+		if ($form->getTeamId() !== null) {
+			$member = $this->circlesService->checkUserInCircle($form->getTeamId(), $userId);
+			if ($member === true) {
+				return true;
+			}
+			$unknown = $member === null;
+		}
 		if ($form->getAccess()['permitAllUsers']) {
 			if ($this->configService->getAllowPermitAll()) {
 				return true;
@@ -799,20 +814,32 @@ class FormsService {
 	}
 
 	/**
-	 * Make another user the owner of a form and remove its lock
+	 * A visible team is not necessarily one the current user belongs to.
 	 */
-	public function transferOwnership(Form $form, IUser $newOwner): void {
+	public function transferToTeam(Form $form, string $teamId): void {
+		if ($this->currentUser === null || !in_array($teamId, $this->circlesService->getUserTeamIds($this->currentUser->getUID()), true)) {
+			throw new OCSForbiddenException('You must belong to the team that will own this form');
+		}
+
+		$ownerId = $this->circlesService->getTeamOwnerId($teamId);
+		$owner = $ownerId === null ? null : $this->userManager->get($ownerId);
+		if ($owner === null) {
+			throw new OCSForbiddenException('The team must have a local owner');
+		}
+		$this->transferOwnership($form, $owner, $teamId);
+	}
+
+	public function transferOwnership(Form $form, IUser $newOwner, ?string $teamId = null): void {
 		$previousOwnerId = $form->getOwnerId();
-		$form->setOwnerId($newOwner->getUID());
-		$form->setLockedBy(null);
-		$form->setLockedUntil(null);
+		$previousTeamId = $form->getTeamId();
+		$form->assignOwner($newOwner->getUID(), $teamId);
 		$this->formMapper->update($form);
 		$this->auditLogger->log(Operation::FormOwnerTransferred, 'Ownership of form %s was transferred from "%s" to "%s"', [
 			'formId' => $form->getId(),
-			'oldOwnerId' => $previousOwnerId,
-			'newOwnerId' => $form->getOwnerId(),
+			'oldOwnerId' => $previousTeamId === null ? $previousOwnerId : 'team:' . $previousTeamId,
+			'newOwnerId' => $teamId === null ? $form->getOwnerId() : 'team:' . $teamId,
 		]);
-		$this->removeFormFavoritesAndLabelsWithoutAccess($form, null, $previousOwnerId);
+		$this->removeFormFavoritesAndLabelsWithoutAccess($form, null, $previousTeamId === null ? $previousOwnerId : null);
 	}
 
 	/**
@@ -880,6 +907,11 @@ class FormsService {
 				'exception' => $e,
 			]);
 		}
+	}
+
+	/** @return list<Form> Personal forms and forms managed on behalf of a team. */
+	public function getOwnedForms(IUser $user): array {
+		return $this->formMapper->findAllByOwnerId($user->getUID(), null, $this->circlesService->getUserTeamIds($user->getUID()));
 	}
 
 	/**
@@ -1631,7 +1663,7 @@ class FormsService {
 		$teams = $this->circlesService->getUserTeamIds($this->currentUser->getUID());
 
 		try {
-			$ownedForms = $this->formMapper->findAllByOwnerId($this->currentUser->getUID(), $query->getTerm());
+			$ownedForms = $this->formMapper->findAllByOwnerId($this->currentUser->getUID(), $query->getTerm(), $teams);
 			$sharedForms = $this->formMapper->findSharedForms(
 				$this->currentUser->getUID(),
 				$groups,

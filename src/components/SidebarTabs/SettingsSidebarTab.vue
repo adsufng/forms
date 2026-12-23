@@ -310,6 +310,10 @@
 			</template>
 		</NcFormGroup>
 
+		<p v-if="form.teamName">
+			{{ t('forms', 'Owned by team {team}', { team: form.teamName }) }}
+		</p>
+
 		<NcFormGroup v-if="isCurrentUserOwner" :label="t('forms', 'Owner actions')">
 			<div class="owner-actions">
 				<NcButton

@@ -24,7 +24,7 @@
 					v-html="
 						t(
 							'forms',
-							'You\'re going to transfer the ownership of {name} to another account. Please select the account to which you want to transfer ownership.',
+							'Select an account or a team you belong to as the new owner of {name}. The team owner will manage the form and team members will be able to edit it.',
 							{
 								name: `<strong>${escapedString(form.title)}</strong>`,
 							},
@@ -38,10 +38,8 @@
 					class="modal-content__select"
 					:loading="loading"
 					:options="options"
-					:inputLabel="t('forms', 'Search for a user')"
-					@search="
-						(query) => asyncSearch(query, [SHARE_TYPES.SHARE_TYPE_USER])
-					">
+					:inputLabel="t('forms', 'Search for a user or team')"
+					@search="onSearch">
 					<template #no-options>
 						{{ noResultText }}
 					</template>
@@ -108,6 +106,7 @@ import logger from '../../utils/Logger.ts'
 interface SelectedUserLike {
 	id: string
 	shareWith: string
+	shareType: number
 	displayName: string
 }
 
@@ -172,7 +171,10 @@ export default defineComponent({
 			showModal.value = true
 		}
 		const onSearch = (query: string): void => {
-			void userSearch.asyncSearch(query, [SHARE_TYPES.SHARE_TYPE_USER])
+			void userSearch.asyncSearch(query, [
+				SHARE_TYPES.SHARE_TYPE_USER,
+				SHARE_TYPES.SHARE_TYPE_CIRCLE,
+			])
 		}
 		const onOwnershipTransfer = async (): Promise<void> => {
 			showModal.value = false
@@ -184,9 +186,11 @@ export default defineComponent({
 							id: props.form.id,
 						}),
 						{
-							keyValuePairs: {
-								ownerId: selected.value?.shareWith,
-							},
+							keyValuePairs:
+								selected.value.shareType
+								=== SHARE_TYPES.SHARE_TYPE_CIRCLE
+									? { teamId: selected.value.shareWith }
+									: { ownerId: selected.value.shareWith },
 						},
 					)
 					showSuccess(

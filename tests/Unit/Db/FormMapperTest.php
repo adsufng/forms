@@ -18,6 +18,7 @@ use OCA\Forms\Db\ShareMapper;
 use OCA\Forms\Db\SubmissionMapper;
 use OCA\Forms\Db\UploadedFileMapper;
 use OCA\Forms\Helper\FilePathHelper;
+use OCA\Forms\Service\CirclesService;
 use OCA\Forms\Service\ConfigService;
 use OCA\Forms\Service\UploadedFilesShareService;
 use OCP\Comments\ICommentsManager;
@@ -57,6 +58,7 @@ class FormMapperTest extends TestCase {
 				$this->createMock(LoggerInterface::class),
 				$this->favoriteMapper,
 				$this->formLabelMapper,
+				$this->createMock(CirclesService::class),
 			])
 			->onlyMethods(['delete'])
 			->getMock();

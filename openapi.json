@@ -147,6 +147,12 @@
                     "ownerId": {
                         "type": "string"
                     },
+                    "teamId": {
+                        "type": "string"
+                    },
+                    "teamName": {
+                        "type": "string"
+                    },
                     "created": {
                         "type": "integer",
                         "format": "int64"

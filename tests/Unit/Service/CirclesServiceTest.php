@@ -60,6 +60,26 @@ class CirclesServiceTest extends TestCase {
 		$this->assertEquals($circlesService->isCirclesEnabled(), $expected);
 	}
 
+	public function testTeamOwnerIsResolvedOnceAndSessionIsClosed(): void {
+		$this->appManager->method('isEnabledForUser')->willReturn(true);
+		$manager = $this->createMock(CirclesManager::class);
+		$this->container->method('get')->with(CirclesManager::class)->willReturn($manager);
+		$owner = $this->createMock(Member::class);
+		$owner->method('getUserType')->willReturn(Member::TYPE_USER);
+		$owner->method('isLocal')->willReturn(true);
+		$owner->method('getUserId')->willReturn('owner');
+		$circle = $this->createMock(Circle::class);
+		$circle->method('getSingleId')->willReturn('team');
+		$circle->method('hasOwner')->willReturn(true);
+		$circle->method('getOwner')->willReturn($owner);
+		$manager->expects($this->once())->method('getCircle')->with('team')->willReturn($circle);
+		$manager->expects($this->once())->method('stopSession');
+
+		$service = new CirclesService($this->appManager, $this->container, $this->logger);
+		$this->assertSame('owner', $service->getTeamOwnerId('team'));
+		$this->assertSame('owner', $service->getTeamOwnerId('team'));
+	}
+
 	public static function dataGetCircle() {
 		$circle = self::createStub(Circle::class);
 

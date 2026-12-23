@@ -355,8 +355,8 @@ class PageController extends Controller {
 			if ($form !== null) {
 				$response->setHeaderTitle($this->l10n->t('Forms') . ' · ' . $form->getTitle());
 
-				// Get owner and check display name privacy settings
-				$owner = $this->userManager->get($form->getOwnerId());
+				// Do not attribute a team form to the account managing it.
+				$owner = $form->getTeamId() === null ? $this->userManager->get($form->getOwnerId()) : null;
 				if ($owner instanceof IUser) {
 					$ownerAccount = $this->accountManager->getAccount($owner);
 

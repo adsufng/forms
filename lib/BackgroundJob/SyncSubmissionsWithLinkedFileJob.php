@@ -52,6 +52,9 @@ class SyncSubmissionsWithLinkedFileJob extends QueuedJob {
 
 		try {
 			$form = $this->formMapper->findById($formId);
+			if ($form->getFileId() === null) {
+				return;
+			}
 
 			$ownerId = $form->getOwnerId();
 			$user = $this->userManager->get($ownerId);

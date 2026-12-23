@@ -316,13 +316,15 @@ Update a single or multiple properties of a form-object. Concerns **only** the F
   |-----------|---------|-------------|
   | _keyValuePairs_ | Array | Array of key-value pairs to update |
 - Restrictions:
-    - Allowed keys are _title, description, access, opens, expires, isAnonymous, submitMultiple, allowEditSubmissions, showExpiration, submissionMessage, maxSubmissions, confirmationEmailEnabled, confirmationEmailSubject, confirmationEmailBody, confirmationEmailQuestionId, allowComments, shuffleQuestions, showProgressBar, headerImage, state, lockedUntil, ownerId, path, fileId, fileFormat_; any other key is rejected with **Status-Code FORBIDDEN**.
+    - Allowed keys are _title, description, access, opens, expires, isAnonymous, submitMultiple, allowEditSubmissions, showExpiration, submissionMessage, maxSubmissions, confirmationEmailEnabled, confirmationEmailSubject, confirmationEmailBody, confirmationEmailQuestionId, allowComments, shuffleQuestions, showProgressBar, headerImage, state, lockedUntil, ownerId, teamId, path, fileId, fileFormat_; any other key is rejected with **Status-Code FORBIDDEN**.
     - `headerImage` is rejected with **Status-Code BAD_REQUEST** unless it is `null` or valid as described in [Header image](DataStructure.md#header-image).
-    - To transfer the ownership of a form to another user, you must only send a single _keyValuePair_ containing the key `ownerId` and the user id of the new owner.
+    - Only the current owner can transfer a form. Send a single key: `ownerId` for a user (also removes team ownership), or `teamId` for a local team you belong to, for example `{"keyValuePairs":{"teamId":"<team single ID>"}}`. A transfer returns the new user or team ID.
+    - Team forms appear in the current team owner's owned list and in other members' shared lists. Members can edit and submit; viewing all responses requires a separate grant. Ordinary shares remain independent. Copies are personal.
+    - Removing a user does not delete team forms. The team owner's account is used for uploads; existing files are not moved, and a linked results file is disconnected when the acting account changes. Forms are unavailable while Teams cannot resolve the owner and are deleted when the team is deleted.
     - To link a file for submissions, the _keyValuePairs_ need to contain the keys `path` and `fileFormat`
     - To unlink a file for submissions, the _keyValuePairs_ need to contain the keys `fileId` and `fileFormat` need to contain the value `null`
     - `state` must be `0` (active), `1` (closed) or `2` (archived) and the only key. Only the owner can archive a form or change the state of an archived form.
-    - An archived form only accepts a new `state` from its owner, `ownerId`, `lockedUntil`, and linking or unlinking its file for submissions.
+    - An archived form only accepts a new `state` from its owner, `ownerId`, `teamId`, `lockedUntil`, and linking or unlinking its file for submissions.
     - `allowComments` can only be set to `true` while the administrator allows comments on forms.
     - `lockedUntil` as the only key locks the form permanently with `0` (owner only) or removes the lock with `null`. Only the owner can remove a permanent lock; a temporary lock can be removed by the owner or the user who holds it.
     - Only the owner can change `access`; other users may only send it unchanged.

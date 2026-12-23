@@ -3766,6 +3766,45 @@ class FormsServiceTest extends TestCase {
 		$this->assertSame($form, $this->formsService->loadFormForSubmission(42, 'publicHash'));
 	}
 
+	public function testTeamOwnershipFollowsMembershipAndKeepsExplicitShares(): void {
+		$form = Form::fromParams(['id' => 7, 'ownerId' => 'manager', 'teamId' => 'team', 'accessEnum' => Constants::FORM_ACCESS_NOPUBLICSHARE]);
+		$share = Share::fromParams(['formId' => 7, 'shareType' => IShare::TYPE_USER, 'shareWith' => 'currentUser', 'permissions' => [Constants::PERMISSION_RESULTS]]);
+		$this->circlesService->method('checkUserInCircle')->with('team', 'currentUser')->willReturn(true, true, false, false);
+
+		$this->assertTrue($this->formsService->checkUserAccess($form, 'currentUser', []));
+		$this->assertSame([Constants::PERMISSION_EDIT, Constants::PERMISSION_SUBMIT], $this->formsService->getPermissions($form, []));
+		$this->assertFalse($this->formsService->checkUserAccess($form, 'currentUser', []));
+		$this->assertSame([Constants::PERMISSION_RESULTS], $this->formsService->getPermissions($form, [$share]));
+	}
+
+	public function testTransferToTeamAndBackToUser(): void {
+		$form = Form::fromParams(['id' => 7, 'ownerId' => 'currentUser', 'lockedBy' => 'currentUser', 'lockedUntil' => 0, 'fileId' => 42, 'fileFormat' => 'csv']);
+		$owner = $this->createMock(IUser::class);
+		$owner->method('getUID')->willReturn('manager');
+		$this->circlesService->method('getUserTeamIds')->with('currentUser')->willReturn(['team']);
+		$this->circlesService->method('getTeamOwnerId')->with('team')->willReturn('manager');
+		$this->userManager->method('get')->with('manager')->willReturn($owner);
+		$this->formMapper->expects($this->exactly(2))->method('update')->with($form);
+
+		$this->formsService->transferToTeam($form, 'team');
+		$this->assertSame('team', $form->getTeamId());
+		$this->assertSame('manager', $form->getOwnerId());
+		$this->assertNull($form->getLockedBy());
+		$this->assertNull($form->getFileId());
+
+		$this->formsService->transferOwnership($form, $owner);
+		$this->assertNull($form->getTeamId());
+	}
+
+	public function testTransferToTeamRequiresMembership(): void {
+		$this->circlesService->method('getUserTeamIds')->willReturn(['another-team']);
+		$this->circlesService->expects($this->never())->method('getTeamOwnerId');
+		$this->formMapper->expects($this->never())->method('update');
+
+		$this->expectException(OCSForbiddenException::class);
+		$this->formsService->transferToTeam(Form::fromParams(['ownerId' => 'currentUser']), 'team');
+	}
+
 	public function testTransferOwnership(): void {
 		$form = Form::fromParams(['id' => 7, 'ownerId' => 'oldOwner', 'lockedBy' => 'someone', 'lockedUntil' => 0]);
 		$newOwner = $this->createMock(IUser::class);

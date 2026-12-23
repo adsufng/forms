@@ -24,6 +24,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setDescription(string $value)
  * @method string getOwnerId()
  * @method void setOwnerId(string $value)
+ * @method string|null getTeamId()
+ * @method void setTeamId(?string $value)
  * @method int|null getFileId()
  * @method void setFileId(int|null $value)
  * @method string|null getFileFormat()
@@ -80,6 +82,7 @@ class Form extends Entity {
 	protected ?string $title = null;
 	protected ?string $description = null;
 	protected string $ownerId = '';
+	protected ?string $teamId = null;
 	protected ?int $fileId = null;
 	protected ?string $fileFormat = null;
 	protected ?int $accessEnum = null;
@@ -113,6 +116,7 @@ class Form extends Entity {
 		$this->addType('title', 'string');
 		$this->addType('description', 'string');
 		$this->addType('ownerId', 'string');
+		$this->addType('teamId', 'string');
 		$this->addType('fileId', 'integer');
 		$this->addType('fileFormat', 'string');
 		$this->addType('accessEnum', 'integer');
@@ -136,6 +140,18 @@ class Form extends Entity {
 		$this->addType('shuffleQuestions', 'boolean');
 		$this->addType('showProgressBar', 'boolean');
 		$this->addType('headerImageJson', 'string');
+	}
+
+	public function assignOwner(string $ownerId, ?string $teamId): void {
+		// A team change must not keep exporting responses to the previous account.
+		if (($teamId !== null || $this->getTeamId() !== null) && $ownerId !== $this->getOwnerId()) {
+			$this->setFileId(null);
+			$this->setFileFormat(null);
+		}
+		$this->setTeamId($teamId);
+		$this->setOwnerId($ownerId);
+		$this->setLockedBy(null);
+		$this->setLockedUntil(null);
 	}
 
 	/**

@@ -27,6 +27,9 @@ class CirclesService {
 
 	private $userCircleCache = [];
 
+	/** @var array<string, string> Local team owners, shared by forms in the same request. */
+	private array $teamOwners = [];
+
 	public function __construct(
 		IAppManager $appManager,
 		private readonly ContainerInterface $container,
@@ -46,12 +49,37 @@ class CirclesService {
 
 		try {
 			$circlesManager = $this->container->get(CirclesManager::class);
-			// Enforce current user condition since we always want the full list of members
 			$circlesManager->startSuperSession();
-			return $circlesManager->getCircle($circleId);
+			try {
+				return $circlesManager->getCircle($circleId);
+			} finally {
+				$circlesManager->stopSession();
+			}
 		} catch (Throwable) {
 		}
 		return null;
+	}
+
+	/** Resolve the user acting for a team, including for public links and background jobs. */
+	public function getTeamOwnerId(string $teamId): ?string {
+		if (isset($this->teamOwners[$teamId])) {
+			return $this->teamOwners[$teamId];
+		}
+
+		$team = $this->getCircle($teamId);
+		if (!$team?->hasOwner() || $team->getSingleId() !== $teamId) {
+			return null;
+		}
+		return $this->cacheTeamOwner($teamId, $team->getOwner());
+	}
+
+	/** An ownership change can arrive before Circles finishes removing the previous owner. */
+	public function cacheTeamOwner(string $teamId, Member $owner): ?string {
+		unset($this->teamOwners[$teamId], $this->userCircleCache[$teamId]);
+		if ($owner->getUserType() !== Member::TYPE_USER || !$owner->isLocal() || $owner->getUserId() === '') {
+			return null;
+		}
+		return $this->teamOwners[$teamId] = $owner->getUserId();
 	}
 
 	/**
@@ -150,13 +178,15 @@ class CirclesService {
 			return [];
 		}
 
-		$teamsManager = $this->container->get(CirclesManager::class);
-
 		try {
+			$teamsManager = $this->container->get(CirclesManager::class);
 			$user = $teamsManager->getLocalFederatedUser($userId);
 			$teamsManager->startSession($user);
-			$teams = $teamsManager->probeCircles();
-			$teamsManager->stopSession();
+			try {
+				$teams = $teamsManager->probeCircles();
+			} finally {
+				$teamsManager->stopSession();
+			}
 		} catch (Throwable $error) {
 			$this->logger->debug('Could not fetch users of team', ['error' => $error]);
 			return [];

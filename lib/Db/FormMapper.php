@@ -9,8 +9,10 @@ namespace OCA\Forms\Db;
 
 use OCA\Forms\Constants;
 use OCA\Forms\Helper\FilePathHelper;
+use OCA\Forms\Service\CirclesService;
 use OCA\Forms\Service\ConfigService;
 use OCA\Forms\Service\UploadedFilesShareService;
+use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\Entity;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\Comments\ICommentsManager;
@@ -44,6 +46,7 @@ class FormMapper extends QBMapper {
 		private readonly LoggerInterface $logger,
 		private readonly FavoriteMapper $favoriteMapper,
 		private readonly FormLabelMapper $formLabelMapper,
+		private readonly CirclesService $circlesService,
 	) {
 		parent::__construct($db, 'forms_v2_forms', Form::class);
 	}
@@ -88,7 +91,7 @@ class FormMapper extends QBMapper {
 				$qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT))
 			);
 
-		return $this->findEntity($qb);
+		return $this->findWithOwner($qb);
 	}
 
 	/**
@@ -106,7 +109,43 @@ class FormMapper extends QBMapper {
 				$qb->expr()->eq('hash', $qb->createNamedParameter($hash, IQueryBuilder::PARAM_STR))
 			);
 
-		return $this->findEntity($qb);
+		return $this->findWithOwner($qb);
+	}
+
+	private function findWithOwner(IQueryBuilder $qb): Form {
+		$form = $this->findEntity($qb);
+		if (!$this->resolveOwner($form)) {
+			throw new DoesNotExistException('The owning team is unavailable');
+		}
+		return $form;
+	}
+
+	/** Never grant access based on a former team owner's stored user ID. */
+	private function resolveOwner(Form $form): bool {
+		$teamId = $form->getTeamId();
+		if ($teamId === null) {
+			return true;
+		}
+		$ownerId = $this->circlesService->getTeamOwnerId($teamId);
+		if ($ownerId === null) {
+			return false;
+		}
+		if ($ownerId !== $form->getOwnerId()) {
+			$form->assignOwner($ownerId, $teamId);
+		}
+		return true;
+	}
+
+	/**
+	 * Load stored records for team lifecycle events, even after the team is gone.
+	 * @return list<Form>
+	 */
+	public function findByTeamId(string $teamId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->getTableName())
+			->where($qb->expr()->eq('team_id', $qb->createNamedParameter($teamId)));
+
+		return $this->findEntities($qb);
 	}
 
 	/**
@@ -141,6 +180,7 @@ class FormMapper extends QBMapper {
 		}
 		// share type team and one of the user teams
 		if (!empty($teams)) {
+			$memberships->add($qbShares->expr()->in('forms.team_id', $qbShares->createNamedParameter($teams, IQueryBuilder::PARAM_STR_ARRAY, ':owning_teams')));
 			$memberships->add(
 				$qbShares->expr()->andX(
 					$qbShares->expr()->eq('shares.share_type', $qbShares->createNamedParameter(IShare::TYPE_CIRCLE, IQueryBuilder::PARAM_STR, ':share_type_team')),
@@ -168,7 +208,10 @@ class FormMapper extends QBMapper {
 			->from($this->getTableName(), 'forms')
 			->leftJoin('forms', $this->shareMapper->getTableName(), 'shares', $qbShares->expr()->eq('forms.id', 'shares.form_id'))
 			->where($memberOrPublic)
-			->andWhere($qbShares->expr()->neq('forms.owner_id', $qbShares->createNamedParameter($userId, IQueryBuilder::PARAM_STR, ':owner_id')));
+			->andWhere($qbShares->expr()->orX(
+				$qbShares->expr()->isNotNull('forms.team_id'),
+				$qbShares->expr()->neq('forms.owner_id', $qbShares->createNamedParameter($userId, IQueryBuilder::PARAM_STR, ':owner_id')),
+			));
 
 		// Select the whole forms for the DISTINCT shared forms IDs
 		$qbForms->select('*')
@@ -195,21 +238,29 @@ class FormMapper extends QBMapper {
 
 		$qbForms->setParameters($qbFormsParams, $qbFormsParamTypes);
 
-		return $this->findEntities($qbForms);
+		return array_values(array_filter($this->findEntities($qbForms),
+			fn (Form $form) => $this->resolveOwner($form) && $form->getOwnerId() !== $userId,
+		));
 	}
 
 	/**
-	 * @param string $queryTerm optional: The search query for universal search
-	 * @return Form[]
+	 * @param ?string $queryTerm optional: The search query for universal search
+	 * @param string[] $teams Include forms managed for these teams. Deletion and user export only query personal forms.
+	 * @return list<Form>
 	 */
-	public function findAllByOwnerId(string $ownerId, ?string $queryTerm = null): array {
+	public function findAllByOwnerId(string $ownerId, ?string $queryTerm = null, array $teams = []): array {
 		$qb = $this->db->getQueryBuilder();
+		$owned = $qb->expr()->andX(
+			$qb->expr()->isNull('team_id'),
+			$qb->expr()->eq('owner_id', $qb->createNamedParameter($ownerId)),
+		);
+		if ($teams !== []) {
+			$owned = $qb->expr()->orX($owned, $qb->expr()->in('team_id', $qb->createNamedParameter($teams, IQueryBuilder::PARAM_STR_ARRAY)));
+		}
 
 		$qb->select('*')
 			->from($this->getTableName())
-			->where(
-				$qb->expr()->eq('owner_id', $qb->createNamedParameter($ownerId))
-			)
+			->where($owned)
 			//Last updated forms first, then newest forms first
 			->addOrderBy('last_updated', 'DESC')
 			->addOrderBy('created', 'DESC');
@@ -224,7 +275,9 @@ class FormMapper extends QBMapper {
 			);
 		}
 
-		return $this->findEntities($qb);
+		return array_values(array_filter($this->findEntities($qb),
+			fn (Form $form) => $this->resolveOwner($form) && $form->getOwnerId() === $ownerId,
+		));
 	}
 
 	/**

@@ -4204,6 +4204,33 @@ class ApiControllerTest extends TestCase {
 		$this->apiController->newQuestion(1, null, null, '', 7);
 	}
 
+	public function testTransferToTeam(): void {
+		$form = Form::fromParams(['id' => 1, 'ownerId' => 'currentUser']);
+		$this->formsService->method('getFormIfAllowed')->with(1, Constants::PERMISSION_EDIT)->willReturn($form);
+		$this->formsService->expects($this->once())->method('transferToTeam')->with($form, 'team');
+		$this->userManager->expects($this->never())->method('get');
+
+		$this->assertSame('team', $this->apiController->updateForm(1, ['teamId' => 'team'])->getData());
+	}
+
+	public function testEditorCannotTransferToTeam(): void {
+		$form = Form::fromParams(['id' => 1, 'ownerId' => 'otherUser']);
+		$this->formsService->method('getFormIfAllowed')->willReturn($form);
+		$this->formsService->expects($this->never())->method('transferToTeam');
+
+		$this->expectException(OCSForbiddenException::class);
+		$this->apiController->updateForm(1, ['teamId' => 'team']);
+	}
+
+	public function testTeamTransferMustBeSentAlone(): void {
+		$form = Form::fromParams(['id' => 1, 'ownerId' => 'currentUser']);
+		$this->formsService->method('getFormIfAllowed')->willReturn($form);
+		$this->formMapper->expects($this->never())->method('update');
+
+		$this->expectException(OCSForbiddenException::class);
+		$this->apiController->updateForm(1, ['teamId' => 'team', 'title' => 'New title']);
+	}
+
 	public function testTransferOwnerNotOwner() {
 		$form = new Form();
 		$form->setId(1);
